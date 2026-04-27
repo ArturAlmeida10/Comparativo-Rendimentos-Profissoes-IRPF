@@ -19,9 +19,9 @@ O aplicativo está estruturado em três áreas principais de análise:
 
 ## 🛠️ Tecnologias Utilizadas
 
-Linguagem: R
-Framework: Shiny
-Visualização: plotly
+- **Linguagem**: R
+- **Framework**: Shiny
+- **Visualização**: plotly
 
 ## 📚 Fonte dos Dados
 Os dados brutos (`GN_IRPF_AC2024.xlsx`) foram extraídos do relatório de Grandes Números IRPF - Ano-Calendário 2024 (Tabela 16).
