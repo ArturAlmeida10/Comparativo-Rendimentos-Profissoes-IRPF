@@ -659,6 +659,15 @@ server <- function(input, output, session) {
     
     facet_var <- if (input$nivel_prof == "Regiões") "regiao" else "uf"
     
+    # Lista completa de todas as unidades possíveis (para garantir que todas
+    # apareçam como colunas na tabela, mesmo as que não tenham dados para 
+    # alguma profissão selecionada)
+    todas_unidades <- if (input$nivel_prof == "Regiões") {
+      names(regioes)
+    } else {
+      sort(unique(bd$uf))
+    }
+    
     # Agrega renda por unidade x ocupação, filtrando apenas as ocupações selecionadas
     df_resumo <- if (input$nivel_prof == "Regiões") {
       mapa_reg <- stack(regioes) %>% rename(uf = values, regiao = ind)
@@ -697,12 +706,27 @@ server <- function(input, output, session) {
     # Combina Brasil + unidades regionais/estaduais
     df_resumo <- bind_rows(df_brasil, df_resumo)
     
-    # Texto formatado de cada célula
+    # ---- GARANTE TODAS AS COMBINAÇÕES PROFISSÃO x UNIDADE ----
+    # Cross-join entre todas as profissões selecionadas e todas as unidades
+    # (incluindo Brasil). Combinações sem dados terão NA, que viram "—" depois.
+    grid_completo <- expand_grid(
+      ocupacao_principal = input$ocupacoes_sel,
+      !!sym(facet_var) := c("Brasil", todas_unidades)
+    )
+    
+    df_resumo <- grid_completo %>%
+      left_join(df_resumo, by = c("ocupacao_principal", facet_var))
+    
+    # Texto formatado: só cria texto se houver dados; senão deixa NA
     df_resumo <- df_resumo %>%
       mutate(
-        celula_texto = paste0(
-          "R$", formata_renda_k(renda_final),
-          "/mês (", formata_contribuintes(n_contribuintes), " contribuintes)"
+        celula_texto = if_else(
+          is.na(renda_final),
+          NA_character_,
+          paste0(
+            "R$", formata_renda_k(renda_final),
+            "/mês (", formata_contribuintes(n_contribuintes), " contribuintes)"
+          )
         )
       )
     
@@ -712,10 +736,10 @@ server <- function(input, output, session) {
       pivot_wider(names_from = !!sym(facet_var), values_from = celula_texto)
     
     # ---- TABELA OCULTA DE VALORES NUMÉRICOS (para ordenação correta) ----
-    # Cada célula visível precisa de um par numérico oculto que o DataTables 
-    # usa para ordenar por valor real, não pelo texto.
+    # Para ordenar corretamente NAs vão como -Inf (ficam por último em desc)
     df_valores <- df_resumo %>%
       select(ocupacao_principal, !!sym(facet_var), renda_final) %>%
+      mutate(renda_final = if_else(is.na(renda_final), -Inf, renda_final)) %>%
       pivot_wider(names_from = !!sym(facet_var), values_from = renda_final)
     
     # Renomeia as colunas numéricas com sufixo "_val" para diferenciá-las
@@ -807,7 +831,7 @@ server <- function(input, output, session) {
         dom = 'ft',
         ordering = TRUE,                          # Permite ordenação manual
         order = list(list(1, "desc")),            # Ordem inicial: por Brasil decrescente
-        fixedColumns = list(leftColumns = 2),     # Fixa as colunas
+        fixedColumns = list(leftColumns = 2),     # Fixa a coluna Profissão
         columnDefs = column_defs,
         language = list(
           search = "Buscar:",
